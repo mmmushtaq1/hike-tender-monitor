@@ -1,0 +1,46 @@
+name: Tender monitor fallback
+# Fallback only. The primary run is the Hostinger cron job at 09:30 PKT (04:30 UTC).
+# At 10:30 PKT this job checks the Hostinger heartbeat; it runs the report ONLY if today's report was not sent.
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run even if Hostinger already reported today'
+        type: boolean
+        default: false
+jobs:
+  fallback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Did Hostinger already report today?
+        id: check
+        run: |
+          today=$(TZ=Asia/Karachi date +%F)
+          last=$(curl -fsS -m 30 https://tender.hikeconsultants.com/status.php | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).lastSuccessDatePkt||'')}catch(e){console.log('')}})" || true)
+          echo "today=$today last=$last"
+          if [ "$last" = "$today" ] && [ "${{ inputs.force }}" != "true" ]; then echo "run=no" >> "$GITHUB_OUTPUT"; else echo "run=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Restore fallback register
+        if: steps.check.outputs.run == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: tender-register-${{ github.run_id }}
+          restore-keys: tender-register-
+      - name: Install dependencies
+        if: steps.check.outputs.run == 'yes'
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Run report
+        if: steps.check.outputs.run == 'yes'
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+        run: |
+          test -n "$SMTP_PASS" || { echo "::error::Repository secret SMTP_PASS is not set"; exit 1; }
+          node src/run.js

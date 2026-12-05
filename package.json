@@ -1,0 +1,17 @@
+{
+  "name": "hike-tender-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hike Consultancy Tender Monitor - standalone replacement for the n8n workflow",
+  "scripts": {
+    "start": "node src/run.js",
+    "dry-run": "node src/run.js --dry-run --out ./out",
+    "test": "node test/smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "nodemailer": "^6.10.1"
+  }
+}
